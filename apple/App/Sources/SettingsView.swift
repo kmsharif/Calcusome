@@ -72,7 +72,7 @@ struct SettingsView: View {
             #endif
         }
         .formStyle(.grouped)
-        .historyTools(store: store, csv: $csv, clearing: $clearing)
+        .modifier(HistoryTools(store: store, csv: $csv, clearing: $clearing))
         .navigationTitle("Settings")
         #if os(macOS)
         .frame(width: 460)
@@ -86,6 +86,8 @@ struct SettingsView: View {
             VStack(spacing: 6) {
                 RoundedRectangle(cornerRadius: 10)
                     .fill(theme.background)
+                    .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.3),
+                                  lineWidth: selected ? 3 : 1)
                     .frame(height: 52)
                     .overlay {
                         HStack(spacing: 5) {
@@ -94,11 +96,6 @@ struct SettingsView: View {
                             Circle().fill(theme.equalsColor)
                         }
                         .frame(height: 16)
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 10)
-                            .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.3),
-                                          lineWidth: selected ? 3 : 1)
                     }
                 Text(theme.name).font(.caption)
             }
