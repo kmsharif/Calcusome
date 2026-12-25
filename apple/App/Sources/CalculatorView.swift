@@ -20,9 +20,9 @@ struct CalculatorView: View {
     @AppStorage(Pref.copyOnEquals) private var copyOnEquals = false
     @State private var compact = false  // short window: tighter spacing, no recent chips
     @State private var width: CGFloat = .infinity
-    @State private var toast: Toast?
+    @State private var note: Note?  // what a memory key just did, shown briefly above the result
 
-    private struct Toast: Equatable {
+    private struct Note {
         let id = UUID()
         let text: String
     }
@@ -34,35 +34,16 @@ struct CalculatorView: View {
             if showRecent && !compact { RecentChipsView() }
             if showKeypad {
                 KeypadView(spacing: compact ? 6 : 10) { text in
-                    withAnimation(reduceMotion ? nil : .snappy) { toast = Toast(text: text) }
+                    note = Note(text: text)
                     AccessibilityNotification.Announcement(text).post()
                 }
                     .simultaneousGesture(TapGesture().onEnded { focused = true })  // take typing back from the search field
             }
         }
         .padding(compact ? 10 : 16)
-        .overlay(alignment: .top) {
-            if let toast {
-                Text(toast.text)
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(theme.keyText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(theme.functionKeyColor, in: .capsule)
-                    .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
-                    .padding(.top, compact ? 6 : 12)
-                    .padding(.horizontal)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)  // announced instead
-                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-                    .id(toast.id)
-            }
-        }
-        .task(id: toast?.id) {
-            guard toast != nil, (try? await Task.sleep(for: .seconds(1.5))) != nil else { return }
-            withAnimation(reduceMotion ? nil : .snappy) { toast = nil }
+        .task(id: note?.id) {
+            guard note != nil, (try? await Task.sleep(for: .seconds(1.5))) != nil else { return }
+            note = nil
         }
         .onGeometryChange(for: Bool.self) { $0.size.height < 480 } action: { compact = $0 }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -117,9 +98,9 @@ struct CalculatorView: View {
                 .font(.title2.monospacedDigit())
                 .foregroundStyle(model.error == nil ? theme.secondaryText : theme.operatorColor)
                 .lineLimit(1)
-                .truncationMode(.head)
+                .truncationMode(note == nil ? .head : .tail)  // a note reads from its start
                 // Clicking the expression above a result reopens it for editing.
-                .expressionCursor(enabled: model.result != nil && model.error == nil, showsCaret: false) { focused = true }
+                .expressionCursor(enabled: note == nil && model.result != nil && model.error == nil, showsCaret: false) { focused = true }
             Text(primaryLine)
                 .font(theme.displayFont(scale: displayScale).monospacedDigit())
                 .foregroundStyle(theme.resultColor)
@@ -168,6 +149,7 @@ struct CalculatorView: View {
 
     private var secondaryLine: String {
         if let error = model.error { return Self.message(for: error) }
+        if let note { return note.text }
         if let preview = model.preview { return "= " + InputNormalizer.display(result: preview, locale: locale, grouping: grouping) }
         return model.result == nil ? " " : expressionText
     }
