@@ -9,10 +9,8 @@ import os
     private var handler: EventHandlerRef?
     private let action: @MainActor () -> Void
 
-    /// Defaults to ⌥⌘=.
-    init(keyCode: UInt32 = UInt32(kVK_ANSI_Equal),
-         modifiers: UInt32 = UInt32(optionKey | cmdKey),
-         action: @escaping @MainActor () -> Void) {
+    /// ⌥⌘=
+    init(action: @escaping @MainActor () -> Void) {
         self.action = action
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         let installed = InstallEventHandler(GetApplicationEventTarget(), { _, _, userData in
@@ -21,7 +19,7 @@ import os
             }
             return noErr
         }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &handler)
-        let registered = RegisterEventHotKey(keyCode, modifiers, EventHotKeyID(signature: OSType(0x4341_4C43), id: 1),
+        let registered = RegisterEventHotKey(UInt32(kVK_ANSI_Equal), UInt32(optionKey | cmdKey), EventHotKeyID(signature: OSType(0x4341_4C43), id: 1),
                                              GetApplicationEventTarget(), 0, &hotKey)
         if installed != noErr || registered != noErr {  // e.g. another app already holds the shortcut
             Logger(subsystem: "com.calcusome.app", category: "hotkey")

@@ -48,7 +48,6 @@ import Testing
         let json = String(decoding: data, as: UTF8.self)
         #expect(json.contains("\"user_id\""))
         #expect(json.contains("\"label\":null"))
-        #expect(json.contains("\"tape_id\":null"))
         #expect(json.contains("\"deleted_at\":null"))
         #expect(!json.contains("synced_at"))
         #expect(try Wire.decoder.decode(RemoteEntry.self, from: data) == original)

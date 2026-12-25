@@ -6,7 +6,6 @@ create table public.history_entries (
   result      text not null,
   label       text,
   pinned      boolean not null default false,
-  tape_id     uuid,
   created_at  timestamptz not null,
   updated_at  timestamptz not null,
   deleted_at  timestamptz,
@@ -47,7 +46,7 @@ begin
       end if;
       -- stale edit carrying an earlier tombstone: keep the newer content, take the tombstone
       new.expression := old.expression; new.result := old.result; new.label := old.label;
-      new.pinned := old.pinned; new.tape_id := old.tape_id; new.updated_at := old.updated_at;
+      new.pinned := old.pinned; new.updated_at := old.updated_at;
     end if;
   end if;
   new.synced_at := clock_timestamp();

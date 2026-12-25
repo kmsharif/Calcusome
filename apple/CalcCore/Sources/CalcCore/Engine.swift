@@ -13,8 +13,6 @@ public enum CalcError: String, Error, Equatable, Sendable {
 ///
 /// Every literal and operation is rounded to 34 significant digits, half-even (see `ExactDecimal`).
 public enum Engine {
-    public static let significantDigits = ExactDecimal.precision
-
     public static func evaluate(_ canonical: String) throws(CalcError) -> String {
         var parser = Parser(chars: Array(canonical))
         let value = try parser.expr()

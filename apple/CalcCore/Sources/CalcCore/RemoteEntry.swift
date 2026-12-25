@@ -9,7 +9,6 @@ public struct RemoteEntry: Codable, Sendable, Equatable {
     public var result: String
     public var label: String?
     public var pinned: Bool
-    public var tapeID: UUID?
     public var createdAt: Date
     public var updatedAt: Date
     public var deletedAt: Date?
@@ -18,7 +17,7 @@ public struct RemoteEntry: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, expression, result, label, pinned
-        case userID = "user_id", deviceID = "device_id", tapeID = "tape_id"
+        case userID = "user_id", deviceID = "device_id"
         case createdAt = "created_at", updatedAt = "updated_at", deletedAt = "deleted_at", syncedAt = "synced_at"
     }
 
@@ -32,7 +31,6 @@ public struct RemoteEntry: Codable, Sendable, Equatable {
         result = entry.result
         label = entry.label
         pinned = entry.pinned
-        tapeID = entry.tapeID
         createdAt = entry.createdAt
         updatedAt = entry.updatedAt
         deletedAt = entry.deletedAt
@@ -48,7 +46,6 @@ public struct RemoteEntry: Codable, Sendable, Equatable {
         try c.encode(result, forKey: .result)
         try c.encode(label, forKey: .label)
         try c.encode(pinned, forKey: .pinned)
-        try c.encode(tapeID, forKey: .tapeID)
         try c.encode(createdAt, forKey: .createdAt)
         try c.encode(updatedAt, forKey: .updatedAt)
         try c.encode(deletedAt, forKey: .deletedAt)
@@ -64,7 +61,6 @@ public struct RemoteEntry: Codable, Sendable, Equatable {
             m.result = incoming.result
             m.label = incoming.label
             m.pinned = incoming.pinned
-            m.tapeID = incoming.tapeID
             m.updatedAt = incoming.updatedAt
         }
         m.deletedAt = [existing.deletedAt, incoming.deletedAt].compactMap { $0 }.min()

@@ -44,13 +44,13 @@ struct HistoryView: View {
                 Button("Clear History…", systemImage: "trash", role: .destructive) { clearing = true }
             }
         }
-        .historyTools(store: store, csv: $csv, clearing: $clearing)
+        .modifier(HistoryTools(store: store, csv: $csv, clearing: $clearing))
         .task(id: store.revision) { reload() }
         .onChange(of: query) { reload() }
         .alert("Label", isPresented: Binding(get: { labelling != nil }, set: { if !$0 { labelling = nil } }),
                presenting: labelling) { entry in
             TextField("e.g. Rent split", text: $labelText)
-            Button("Save") { mutate { try store.setLabel(entry, labelText) } }
+            Button("Save") { try? store.setLabel(entry, labelText) }
             Button("Cancel", role: .cancel) {}
         }
     }
@@ -92,18 +92,14 @@ struct HistoryView: View {
     }
 
     @ViewBuilder private func actions(_ entry: HistoryEntry) -> some View {
-        Button(role: .destructive) { mutate { try store.delete(entry) } } label: { Label("Delete", systemImage: "trash") }
-        Button { mutate { try store.setPinned(entry, !entry.pinned) } } label: {
+        Button(role: .destructive) { try? store.delete(entry) } label: { Label("Delete", systemImage: "trash") }
+        Button { try? store.setPinned(entry, !entry.pinned) } label: {
             Label(entry.pinned ? "Remove Bookmark" : "Bookmark", systemImage: entry.pinned ? "bookmark.slash" : "bookmark")
         }
         Button { Clipboard.copy(InputNormalizer.display(result: entry.result, locale: locale)) } label: {
             Label("Copy Result", systemImage: "doc.on.doc")
         }
         Button { labelText = entry.label ?? ""; labelling = entry } label: { Label("Label…", systemImage: "tag") }
-    }
-
-    private func mutate(_ change: () throws -> Void) {
-        try? change()  // the store's revision bump reloads every window
     }
 
     private func reload() {
@@ -137,14 +133,8 @@ struct CSVFile: Transferable {
     }
 }
 
-extension View {
-    /// Export and Clear History presentation, shared by the history toolbar and Settings.
-    func historyTools(store: HistoryStore, csv: Binding<CSVFile?>, clearing: Binding<Bool>) -> some View {
-        modifier(HistoryTools(store: store, csv: csv, clearing: clearing))
-    }
-}
-
-private struct HistoryTools: ViewModifier {
+/// Export and Clear History presentation, shared by the history toolbar and Settings.
+struct HistoryTools: ViewModifier {
     let store: HistoryStore
     @Binding var csv: CSVFile?
     @Binding var clearing: Bool

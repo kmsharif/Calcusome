@@ -93,13 +93,9 @@ struct KeypadView: View {
         case .memoryClear: before == nil ? "Memory is already empty" : "Memory cleared"
         case .memoryRecall: after.map { "Recalled \(shown($0))" } ?? "Memory is empty"
         case .memoryAdd, .memorySubtract:
-            if let after, after != before {
-                (key == .memoryAdd ? "Added to memory" : "Subtracted from memory") + " · M = \(shown(after))"
-            } else if let after {
-                "Memory unchanged · M = \(shown(after))"  // nothing to add, or added 0
-            } else {
-                "Nothing to add to memory"
-            }
+            // "unchanged": nothing to add, or added 0
+            after.map { (after == before ? "Memory unchanged" : key == .memoryAdd ? "Added to memory" : "Subtracted from memory") + " · M = \(shown($0))" }
+                ?? "Nothing to add to memory"
         default: nil
         }
         if let message { onMemoryAction(message) }

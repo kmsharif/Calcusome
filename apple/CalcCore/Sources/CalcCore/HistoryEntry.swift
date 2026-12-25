@@ -10,7 +10,6 @@ import SwiftData
     public var result: String
     public var label: String?
     public var pinned: Bool
-    public var tapeID: UUID?
     public var createdAt: Date
     public var updatedAt: Date
     public var deletedAt: Date?
@@ -42,7 +41,6 @@ import SwiftData
         result = remote.result
         label = remote.label
         pinned = remote.pinned
-        tapeID = remote.tapeID
         createdAt = remote.createdAt
         updatedAt = remote.updatedAt
         deletedAt = remote.deletedAt
