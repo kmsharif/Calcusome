@@ -74,9 +74,12 @@ Turn off **Show keypad** to get a display-only calculator you drive from the key
 | `0`–`9` `.` | Digits and decimal point (`,` too, where your locale uses it) |
 | `+` `-` `*` `x` `/` `%` `(` `)` | Operators (`*` and `x` become ×, `/` becomes ÷) |
 | `Return` / `=` / numpad Enter | Evaluate |
-| `Delete` | Backspace |
+| `Delete` / `Fn Delete` | Delete before / after the cursor |
+| `←` `→` | Move the cursor (or click in the expression); `⌥` jumps a whole number, `⌘` / `↑` `↓` go to the start or end, `⇧` selects |
 | `Esc` | Clear |
-| `⌘V` | Paste an expression (Mac) |
+| `⌘C` / `⌘X` | Copy (the selection, or everything) / cut the selection (Mac) |
+| `⌘V` | Paste at the cursor (Mac) |
+| `⌘A` | Select the whole expression (Mac) |
 | `⌃⌘S` | Show / hide history |
 | `⌘,` | Settings (Mac) |
 | `⌥⌘=` | Bring Calcusome to the front from anywhere (Mac) |

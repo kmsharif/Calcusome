@@ -50,6 +50,10 @@ public enum Key: Hashable, Sendable {
 
 @MainActor @Observable public final class CalculatorModel {
     public private(set) var expression = ""
+    /// Insertion point, as a character offset into `expression`.
+    public private(set) var cursor = 0
+    /// The other end of the selection; equal to `cursor` when nothing is selected.
+    private var anchor = 0
     public private(set) var result: String?
     public private(set) var error: CalcError?
     /// Calculator memory (M+, M−, MR, MC), canonical like `result`; nil when empty.
@@ -68,37 +72,123 @@ public enum Key: Hashable, Sendable {
         error = nil
         switch key {
         case .equals: if !expression.isEmpty { evaluate() }
-        case .clear: expression = ""; result = nil; lastSaved = nil
-        case .backspace: startEditing(); if !expression.isEmpty { expression.removeLast() }
+        case .clear: setExpression(""); result = nil; lastSaved = nil
+        case .backspace: startEditing(); delete(forward: false)
         case .negate:
-            if let result { expression = Self.asExpression(result); self.result = nil }  // negate the shown result
-            negateLastOperand()
+            if let result { setExpression(Self.asExpression(result)); self.result = nil }  // negate the shown result
+            negateOperandAtCursor()
         case .memoryAdd: addToMemory(negated: false)
         case .memorySubtract: addToMemory(negated: true)
         case .memoryRecall: if let memory { insert(Self.asExpression(memory)) }
         case .memoryClear: memory = nil
         case .decimal:
             startEditing()
-            if !trailingNumber.contains(".") { expression.append(".") }
+            replaceSelection(with: "")
+            if !numberAtCursor.contains(".") { replaceSelection(with: ".") }
         default:
             guard let symbol = key.symbol else { return }
             if let result, key.isOperator {
-                expression = Self.asExpression(result)  // continue from the result
+                setExpression(Self.asExpression(result))  // continue from the result
                 self.result = nil
             } else {
                 startEditing()
             }
-            expression.append(symbol)
+            replaceSelection(with: String(symbol))
         }
     }
 
+    /// Inserts at the cursor, replacing the selection; after a result it starts a new expression.
     public func paste(_ text: String) {
-        expression = InputNormalizer.normalize(text, locale: locale)
-        result = nil
+        let text = InputNormalizer.normalize(text, locale: locale)
+        guard !text.isEmpty else { return }
+        startEditing()
+        replaceSelection(with: text)
         error = nil
     }
 
-    /// Chip tap: append a past result (or its expression), or start from it right after "=".
+    // MARK: Cursor and selection
+
+    public enum Step: Sendable { case character, token, line }
+
+    public var selection: Range<Int> { min(cursor, anchor)..<max(cursor, anchor) }
+
+    /// The selected part of the expression, or nil when nothing is selected or a result is showing.
+    public var selectedText: String? {
+        guard result == nil, !selection.isEmpty else { return nil }
+        return String(Array(expression)[selection])
+    }
+
+    /// Moving after a result reopens its expression for editing.
+    public func moveCursor(to offset: Int, extending: Bool = false) {
+        reopen()
+        cursor = max(0, min(offset, expression.count))
+        if !extending { anchor = cursor }
+    }
+
+    /// A token is a whole number or a single symbol.
+    public func move(_ step: Step, forward: Bool, extending: Bool = false) {
+        reopen()
+        if step == .character, !extending, !selection.isEmpty {
+            return moveCursor(to: forward ? selection.upperBound : selection.lowerBound)
+        }
+        let chars = Array(expression)
+        var target = cursor + (forward ? 1 : -1)
+        switch step {
+        case .character: break
+        case .line: target = forward ? chars.count : 0
+        case .token:
+            func isNumber(_ i: Int) -> Bool { chars.indices.contains(i) && Self.isNumberPart(chars[i]) }
+            if forward, isNumber(cursor) {
+                while isNumber(target) { target += 1 }
+            } else if !forward, isNumber(cursor - 1) {
+                while isNumber(target - 1) { target -= 1 }
+            }
+        }
+        moveCursor(to: target, extending: extending)
+    }
+
+    /// Does nothing while a result is showing: copy already takes the whole result.
+    public func selectAll() {
+        guard result == nil else { return }
+        anchor = 0
+        cursor = expression.count
+    }
+
+    public func deleteForward() {
+        error = nil
+        startEditing()
+        delete(forward: true)
+    }
+
+    private func reopen() {
+        guard result != nil else { return }
+        result = nil
+        setExpression(expression)
+    }
+
+    private func setExpression(_ text: String) {
+        expression = text
+        cursor = text.count
+        anchor = cursor
+    }
+
+    private func replaceSelection(with text: String) {
+        var chars = Array(expression)
+        let start = selection.lowerBound
+        chars.replaceSubrange(selection, with: text)
+        expression = String(chars)
+        cursor = min(start + text.count, expression.count)  // a pasted combining mark can merge into its neighbour
+        anchor = cursor
+    }
+
+    private func delete(forward: Bool) {
+        if selection.isEmpty { move(.character, forward: forward, extending: true) }
+        replaceSelection(with: "")
+    }
+
+    private static func isNumberPart(_ c: Character) -> Bool { c.isNumber || c == "." }
+
+    /// Chip tap: insert a past result (or its expression), or start from it right after "=".
     /// An expression joining existing input is parenthesised so it keeps its meaning.
     public func reuse(_ entry: HistoryEntry, expression useExpression: Bool = false) {
         if useExpression { insert(entry.expression, group: true) } else { insert(Self.asExpression(entry.result)) }
@@ -107,8 +197,14 @@ public enum Key: Hashable, Sendable {
 
     private func insert(_ text: String, group: Bool = false) {
         startEditing()
-        if let last = expression.last, last.isNumber || ".)%".contains(last) { expression.append("×") }
-        expression += group && !expression.isEmpty ? "(\(text))" : text
+        replaceSelection(with: "")
+        let chars = Array(expression)
+        let joinsLeft = cursor > 0 && (chars[cursor - 1].isNumber || ".)%".contains(chars[cursor - 1]))
+        let joinsRight = cursor < chars.count && (Self.isNumberPart(chars[cursor]) || chars[cursor] == "(")
+        replaceSelection(with: (joinsLeft ? "×" : "") + (group && !chars.isEmpty ? "(\(text))" : text))
+        if joinsRight {
+            replaceSelection(with: "×")
+        }
     }
 
     /// Adds the shown value (the result, or the expression so far) to memory.
@@ -147,17 +243,25 @@ public enum Key: Hashable, Sendable {
 
     /// Typing after a result starts a new expression.
     private func startEditing() {
-        if result != nil { expression = ""; result = nil }
+        if result != nil { setExpression(""); result = nil }
     }
 
-    private var trailingNumber: Substring {
-        expression[(expression.lastIndex { !($0.isNumber || $0 == ".") }.map(expression.index(after:)) ?? expression.startIndex)...]
-    }
-
-    /// Start of the last operand: a number or a parenthesised group, either optionally followed by %.
-    private var trailingOperandStart: Int? {
+    /// End of the number the cursor touches.
+    private var numberEnd: Int {
         let chars = Array(expression)
-        var i = chars.count
+        return chars[cursor...].firstIndex { !Self.isNumberPart($0) } ?? chars.count
+    }
+
+    private var numberAtCursor: String {
+        let chars = Array(expression)
+        let start = chars[..<cursor].lastIndex { !Self.isNumberPart($0) }.map { $0 + 1 } ?? 0
+        return String(chars[start..<numberEnd])
+    }
+
+    /// Start of the operand ending at `end`: a number or a parenthesised group, either optionally followed by %.
+    private func operandStart(endingAt end: Int) -> Int? {
+        let chars = Array(expression)
+        var i = end
         if i > 0, chars[i - 1] == "%" { i -= 1 }
         if i > 0, chars[i - 1] == ")" {
             var depth = 0
@@ -171,16 +275,19 @@ public enum Key: Hashable, Sendable {
         return i
     }
 
-    private func negateLastOperand() {
-        guard let start = trailingOperandStart else { return }
+    private func negateOperandAtCursor() {
+        guard let start = operandStart(endingAt: numberEnd) else { return }
         let chars = Array(expression)
         let unaryMinus = start > 0 && chars[start - 1] == "−"
             && (start == 1 || "+−×÷(".contains(chars[start - 2]))
         if unaryMinus {
             expression = String(chars[..<(start - 1)] + chars[start...])
+            cursor = max(0, cursor - 1)
         } else {
             expression = String(chars[..<start]) + "−" + String(chars[start...])
+            cursor += 1
         }
+        anchor = cursor
     }
 
     /// Newest results for the chips; reading `revision` keeps every window in step with the store.

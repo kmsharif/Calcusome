@@ -253,3 +253,96 @@ extension CalculatorModelTests {
         #expect(model.expression == "5+")
     }
 }
+
+extension CalculatorModelTests {
+    @Test func editsAtCursor() {
+        press(.digit(1), .digit(3), .add, .digit(4))
+        model.moveCursor(to: 1)
+        press(.digit(2))
+        #expect(model.expression == "123+4")
+        press(.backspace, .backspace)
+        #expect(model.expression == "3+4")
+        #expect(model.cursor == 0)
+        press(.backspace)
+        model.deleteForward()
+        #expect(model.expression == "+4")
+    }
+
+    @Test func movesByCharacterNumberAndLine() {
+        model.paste("120+45")
+        model.move(.character, forward: false)
+        #expect(model.cursor == 5)
+        model.move(.token, forward: false)
+        #expect(model.cursor == 4)
+        model.move(.token, forward: false)
+        model.move(.token, forward: false)
+        #expect(model.cursor == 0)
+        model.move(.character, forward: false)
+        #expect(model.cursor == 0)
+        model.move(.token, forward: true)
+        #expect(model.cursor == 3)
+        model.move(.line, forward: true)
+        model.move(.character, forward: true)
+        #expect(model.cursor == 6)
+    }
+
+    @Test func selectionIsCopiedReplacedAndCollapsed() {
+        model.paste("120+45")
+        model.move(.token, forward: false, extending: true)
+        #expect(model.selectedText == "45")
+        model.paste("1,000")
+        #expect(model.expression == "120+1000")
+        #expect(model.selectedText == nil)
+        model.selectAll()
+        model.move(.character, forward: false)
+        #expect(model.cursor == 0)
+        model.selectAll()
+        press(.digit(7))
+        #expect(model.expression == "7")
+    }
+
+    @Test func movingAfterResultReopensExpression() throws {
+        press(.digit(2), .add, .digit(2), .equals)
+        model.selectAll()
+        #expect(model.result == "4")  // ⌘A ⌘C copies the result
+        model.move(.character, forward: false)
+        #expect(model.result == nil)
+        press(.digit(1), .equals)
+        #expect(model.expression == "2+12")
+        #expect(model.result == "14")
+    }
+
+    @Test func pasteAfterResultStartsFresh() {
+        press(.digit(2), .add, .digit(2), .equals)
+        model.paste("9")
+        #expect(model.expression == "9")
+    }
+
+    @Test func decimalAndNegateUseNumberAtCursor() {
+        model.paste("12.5+34")
+        model.moveCursor(to: 1)
+        press(.decimal)
+        #expect(model.expression == "12.5+34")
+        press(.negate)
+        #expect(model.expression == "−12.5+34")
+        #expect(model.cursor == 2)
+        press(.negate)
+        #expect(model.expression == "12.5+34")
+        #expect(model.cursor == 1)
+    }
+
+    @Test func recallBeforeNumberMultiplies() {
+        press(.digit(5), .memoryAdd)
+        model.moveCursor(to: 0)
+        press(.memoryRecall)
+        #expect(model.expression == "5×5")
+        #expect(model.cursor == 2)
+    }
+
+    @Test func combiningMarkPasteKeepsCursorInBounds() {
+        press(.digit(1))
+        model.paste("\u{301}")
+        press(.digit(2))
+        #expect(model.cursor <= model.expression.count)
+    }
+}

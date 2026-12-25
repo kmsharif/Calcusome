@@ -81,6 +81,14 @@ struct CalculatorView: View {
                 .hidden()
         }
         .onKeyPress(.escape) { model.press(.clear); return .handled }
+        .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .home, .end, .deleteForward]) { press in
+            if press.key == .deleteForward { model.deleteForward(); return .handled }
+            let step: CalculatorModel.Step = if [.upArrow, .downArrow, .home, .end].contains(press.key)
+                || press.modifiers.contains(.command) { .line } else if press.modifiers.contains(.option) { .token } else { .character }
+            model.move(step, forward: [.rightArrow, .downArrow, .end].contains(press.key),
+                       extending: press.modifiers.contains(.shift))
+            return .handled
+        }
         .onKeyPress { press in
             guard press.modifiers.isDisjoint(with: [.command, .control]),
                   let c = press.characters.first, let key = Key(typed: c, locale: locale) else { return .ignored }
@@ -88,6 +96,13 @@ struct CalculatorView: View {
             return .handled
         }
         #if os(macOS)
+        .copyable(copyText.map { [$0] } ?? [])
+        .cuttable(for: String.self) {
+            guard let text = selectedText else { return [] }
+            model.press(.backspace)
+            return [text]
+        }
+        .onCommand(#selector(NSResponder.selectAll(_:))) { model.selectAll() }
         .pasteDestination(for: String.self) { strings in
             model.paste(strings.first ?? "")
         }
@@ -103,6 +118,8 @@ struct CalculatorView: View {
                 .foregroundStyle(model.error == nil ? theme.secondaryText : theme.operatorColor)
                 .lineLimit(1)
                 .truncationMode(.head)
+                // Clicking the expression above a result reopens it for editing.
+                .expressionCursor(enabled: model.result != nil && model.error == nil, showsCaret: false) { focused = true }
             Text(primaryLine)
                 .font(theme.displayFont(scale: displayScale).monospacedDigit())
                 .foregroundStyle(theme.resultColor)
@@ -111,6 +128,7 @@ struct CalculatorView: View {
                 .truncationMode(model.result == nil ? .head : .tail)  // keep the digits just typed visible
                 .contentTransition(reduceMotion ? .identity : .numericText())
                 .animation(reduceMotion ? nil : .snappy, value: primaryLine)
+                .expressionCursor(enabled: model.result == nil && !model.expression.isEmpty, showsCaret: focused) { focused = true }
                 .accessibilityAddTraits(.updatesFrequently)
             HStack(spacing: 6) {
                 if model.memory != nil {
@@ -125,6 +143,8 @@ struct CalculatorView: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
         .contentShape(.rect)
         .contextMenu {
+            Button("Copy", systemImage: "doc.on.doc") { if let copyText { Clipboard.copy(copyText) } }
+                .disabled(copyText == nil)
             // ponytail: iPad ⌘V needs pasteDestination (iOS 27+); long-press paste covers iPadOS 18–26.
             PasteButton(payloadType: String.self) { strings in model.paste(strings.first ?? "") }
         }
@@ -135,6 +155,15 @@ struct CalculatorView: View {
 
     private var expressionText: String {
         InputNormalizer.display(expression: model.expression, locale: locale)
+    }
+
+    private var selectedText: String? {
+        model.selectedText.map { InputNormalizer.display(expression: $0, locale: locale) }
+    }
+
+    /// The selection, or everything on the main line when nothing is selected.
+    private var copyText: String? {
+        selectedText ?? (model.expression.isEmpty ? nil : primaryLine)
     }
 
     private var secondaryLine: String {
